@@ -128,6 +128,11 @@ class StatusBarMenuManager: NSObject {
 
     // 3. 构建右键原生菜单
     buildMenu()
+
+    // 4. 若默认开启了划词取词，则初始化并启动全局监听
+    if isSelectionPickEnabled {
+      GlobalSelectionMonitor.shared.start()
+    }
   }
 
   // 左右键点击分发
@@ -250,8 +255,15 @@ class StatusBarMenuManager: NSObject {
 
   // 菜单项点击响应
   @objc private func toggleSelectionPick(_ sender: NSMenuItem) {
-    isSelectionPickEnabled.toggle()
-    sender.state = isSelectionPickEnabled ? .on : .off
+    isSelectionPickEnabled.toggle()  //将布尔值安全取反
+    sender.state = isSelectionPickEnabled ? .on : .off  // state修改菜单勾选等状态效果
+
+    if isSelectionPickEnabled {
+      GlobalSelectionMonitor.shared.start()
+    } else {
+      GlobalSelectionMonitor.shared.stop()
+      FloatingTranslateWindowManager.shared.hide()
+    }
   }
 
   @objc private func toggleHoverPick(_ sender: NSMenuItem) {

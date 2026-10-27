@@ -27,6 +27,10 @@
 		26A000063061245100490A77 /* WordDetailContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000053061244000490A77 /* WordDetailContentView.swift */; };
 		26A000083061245100490A77 /* FlutterBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000073061244000490A77 /* FlutterBridge.swift */; };
 		26A0000A3061245100490A77 /* StatusBarMenuManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000093061244000490A77 /* StatusBarMenuManager.swift */; };
+		26A000123061245100490A77 /* TextSelectionHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000113061244000490A77 /* TextSelectionHelper.swift */; };
+		26A000143061245100490A77 /* GlobalSelectionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000133061244000490A77 /* GlobalSelectionMonitor.swift */; };
+		26A000163061245100490A77 /* FloatingTranslateWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000153061244000490A77 /* FloatingTranslateWindowManager.swift */; };
+		26A000183061245100490A77 /* FloatingTranslateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000173061244000490A77 /* FloatingTranslateView.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -74,6 +78,10 @@
 		26A000053061244000490A77 /* WordDetailContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDetailContentView.swift; sourceTree = "<group>"; };
 		26A000073061244000490A77 /* FlutterBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlutterBridge.swift; sourceTree = "<group>"; };
 		26A000093061244000490A77 /* StatusBarMenuManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarMenuManager.swift; sourceTree = "<group>"; };
+		26A000113061244000490A77 /* TextSelectionHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSelectionHelper.swift; sourceTree = "<group>"; };
+		26A000133061244000490A77 /* GlobalSelectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalSelectionMonitor.swift; sourceTree = "<group>"; };
+		26A000153061244000490A77 /* FloatingTranslateWindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingTranslateWindowManager.swift; sourceTree = "<group>"; };
+		26A000173061244000490A77 /* FloatingTranslateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingTranslateView.swift; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -186,6 +194,10 @@
 				26A000053061244000490A77 /* WordDetailContentView.swift */,
 				26A000073061244000490A77 /* FlutterBridge.swift */,
 				26A000093061244000490A77 /* StatusBarMenuManager.swift */,
+				26A000113061244000490A77 /* TextSelectionHelper.swift */,
+				26A000133061244000490A77 /* GlobalSelectionMonitor.swift */,
+				26A000153061244000490A77 /* FloatingTranslateWindowManager.swift */,
+				26A000173061244000490A77 /* FloatingTranslateView.swift */,
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
@@ -384,6 +396,10 @@
 				26A000063061245100490A77 /* WordDetailContentView.swift in Sources */,
 				26A000083061245100490A77 /* FlutterBridge.swift in Sources */,
 				26A0000A3061245100490A77 /* StatusBarMenuManager.swift in Sources */,
+				26A000123061245100490A77 /* TextSelectionHelper.swift in Sources */,
+				26A000143061245100490A77 /* GlobalSelectionMonitor.swift in Sources */,
+				26A000163061245100490A77 /* FloatingTranslateWindowManager.swift in Sources */,
+				26A000183061245100490A77 /* FloatingTranslateView.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

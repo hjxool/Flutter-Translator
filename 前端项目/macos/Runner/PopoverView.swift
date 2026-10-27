@@ -227,8 +227,7 @@ struct PopoverView: View {
           )
 
           // 2. 打开并激活独立主窗口（通过 AppKit 的 AppDelegate 唤起）
-          // NSApp.delegate 自身没有showMainWindow自定义方法
-          // 因此需要as? AppDelegate类型转换告诉Swift 编译器它的身份其实是实现了NSApplicationDelegate的AppDelegate类并调用自定义方法
+          // NSApp.delegate as? AppDelegate：帮我检查，当前挂在 NSApp.delegate 上的实例，真实类型是不是 AppDelegate？如果是，向下转型为 AppDelegate 引用；如果不是，返回 nil
           (NSApp.delegate as? AppDelegate)?.showMainWindow()
 
           // 3. 将弹窗平滑关闭
