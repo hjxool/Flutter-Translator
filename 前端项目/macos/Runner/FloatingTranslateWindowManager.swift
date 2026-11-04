@@ -2,7 +2,7 @@ import Cocoa
 import SwiftUI
 
 /// 自定义 NSPanel：提供沉浸式毛玻璃无边框窗口，并支持 Esc 快捷键关闭
-// NSPane：专门用于创建控制从属界面
+// NSPanel：专门用于创建控制从属界面
 class FloatingTranslatePanel: NSPanel {
   // 重写为 true，浮窗才能接收键盘交互
   override var canBecomeKey: Bool {
@@ -24,13 +24,27 @@ class FloatingTranslateWindowManager: NSObject {
   // 是否固定浮窗：固定后点击外部区域不会自动隐藏
   var isPinned: Bool = false
 
+  // 浮窗显示期间的全局/本地监听句柄（Esc 关闭与外部点击收起）
+  private var globalEscMonitor: Any?
+  private var localEscMonitor: Any?
+  private var globalOutsideClickMonitor: Any?
+  private var localOutsideClickMonitor: Any?
+
   private override init() {
     super.init()
   }
 
-  /// 在指定屏幕坐标附近展示划词翻译浮窗
+  /// 检查指定点是否落在浮窗之内
+  func isPointInWindow(_ point: CGPoint) -> Bool {
+    guard let targetPanel = panel, targetPanel.isVisible else { return false }
+    // .frame：窗口在屏幕中的位置和尺寸
+    // NSPointInRect(point, rect)：判断点 point 是否在矩形 rect 内部
+    return NSPointInRect(point, targetPanel.frame)
+  }
+
+  /// 在指定屏幕坐标附近展示划词/悬停翻译浮窗
   /// - Parameters:
-  ///   - keyword: 提取到的划词内容
+  ///   - keyword: 提取到的词汇内容
   ///   - screenPoint: 触发时的鼠标光标屏幕坐标
   func show(keyword: String, at screenPoint: CGPoint) {
     let panelWidth: CGFloat = 320
@@ -49,8 +63,8 @@ class FloatingTranslateWindowManager: NSObject {
       newPanel.level = .floating  // 设置置顶浮动层级（浮于普通窗口上方）
       // 声明为浮动面板，配合 .floating 浮动层级，在窗口层级管理和隐藏逻辑中遵循悬浮窗规则
       newPanel.isFloatingPanel = true
-      newPanel.isOpaque = false  // 关闭窗口的完全不透明属性
-      newPanel.backgroundColor = .clear  // 窗口默认底色设为完全透明 否则默认色会遮挡内部SwiftUI毛玻璃与圆角裁切效果
+      newPanel.isOpaque = false  // 关闭窗口完全不透明属性
+      newPanel.backgroundColor = .clear  // 窗口窗口默认底色设为完全透明 否则默认色会遮挡内部SwiftUI毛玻璃与圆角裁切效果
       newPanel.hasShadow = true
       // 允许点击毛玻璃空白处拖拽浮窗
       newPanel.isMovableByWindowBackground = true
@@ -85,12 +99,16 @@ class FloatingTranslateWindowManager: NSObject {
     let calculatedRect = calculateFrame(for: screenPoint, width: panelWidth, height: panelHeight)
     targetPanel.setFrame(calculatedRect, display: true)
 
-    // 展示浮窗并置于顶层（nonactivatingPanel 保证不夺取当前前台应用的文本输入焦点）
+    // 展示浮窗并置于顶层
     targetPanel.orderFrontRegardless()
+
+    // 注册浮窗处于激活展示状态时的外部点击与 Esc 快速关闭监听
+    registerActiveDismissMonitors()
   }
 
   /// 隐藏浮窗
   func hide() {
+    unregisterActiveDismissMonitors()
     // orderOut：移除窗口 使其不可见 但不会销毁该窗口的内存对象 配合 orderFrontRegardless 使用即可重新显示
     // close() 会尝试触发释放甚至销毁窗口
     panel?.orderOut(nil)
@@ -111,6 +129,57 @@ class FloatingTranslateWindowManager: NSObject {
     }
   }
 
+  // 快捷关闭监听（Esc 与点击浮窗外部）
+  private func registerActiveDismissMonitors() {
+    unregisterActiveDismissMonitors()
+
+    // 1. 全局与本地 Esc 按键监听（因 nonactivatingPanel 无法自动获得输入焦点，通过全局监听捕获 Esc）
+    globalEscMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) {
+      [weak self] event in
+      if event.keyCode == 53 {  // 53 为 macOS 标准 Esc 键虚拟键码
+        self?.hide()
+      }
+    }
+    // 应用内监听esc按键
+    localEscMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+      if event.keyCode == 53 {
+        self?.hide()
+      }
+      return event
+    }
+
+    // 2. 全局与本地鼠标点击监听（即使未启用划词取词，只要浮窗存在也能在点击外部时收起）
+    let mouseButtons: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    globalOutsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseButtons) {
+      [weak self] _ in
+      self?.handleOutsideClick(at: NSEvent.mouseLocation)
+    }
+    localOutsideClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseButtons) {
+      [weak self] event in
+      self?.handleOutsideClick(at: NSEvent.mouseLocation)
+      return event
+    }
+  }
+
+  private func unregisterActiveDismissMonitors() {
+    if let m = globalEscMonitor {
+      NSEvent.removeMonitor(m)
+      globalEscMonitor = nil
+    }
+    if let m = localEscMonitor {
+      NSEvent.removeMonitor(m)
+      localEscMonitor = nil
+    }
+    if let m = globalOutsideClickMonitor {
+      NSEvent.removeMonitor(m)
+      globalOutsideClickMonitor = nil
+    }
+    if let m = localOutsideClickMonitor {
+      NSEvent.removeMonitor(m)
+      localOutsideClickMonitor = nil
+    }
+  }
+
   /// 计算跟随鼠标且不被菜单栏/程序坞（Dock）裁剪的合适屏幕位置
   private func calculateFrame(for point: CGPoint, width: CGFloat, height: CGFloat) -> NSRect {
     // 多显示器环境下，需要定位鼠标到底在哪一块屏幕上触发
@@ -121,8 +190,7 @@ class FloatingTranslateWindowManager: NSObject {
     // NSScreen.screens[0]：若连 main 都不存在，则取屏幕列表中的第一个屏幕作为终极保障
     let screen =
       NSScreen.screens.first(where: { NSPointInRect(point, $0.frame) }) ?? NSScreen.main
-      ?? NSScreen.screens[0]
-    // screen.visibleFrame：扣除屏幕顶部菜单栏高度、底部或左右两侧栏占用区域后得到的用户实际可用区域
+      ?? NSScreen.screens.first
     let visibleFrame = screen.visibleFrame
 
     // 默认展示在鼠标光标右下方偏移 10pt

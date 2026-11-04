@@ -133,6 +133,11 @@ class StatusBarMenuManager: NSObject {
     if isSelectionPickEnabled {
       GlobalSelectionMonitor.shared.start()
     }
+
+    // 5. 若默认开启了悬停取词，则启动全局悬停取词监听
+    if isHoverPickEnabled {
+      HoverPickTrigger.shared.start()
+    }
   }
 
   // 左右键点击分发
@@ -268,6 +273,18 @@ class StatusBarMenuManager: NSObject {
 
   @objc private func toggleHoverPick(_ sender: NSMenuItem) {
     isHoverPickEnabled.toggle()
+
+    if isHoverPickEnabled {
+      let started = HoverPickTrigger.shared.start()
+      if !started {
+        // 若用户未授权屏幕录制权限，自动回滚开启状态
+        isHoverPickEnabled = false
+      }
+    } else {
+      HoverPickTrigger.shared.stop()
+      FloatingTranslateWindowManager.shared.hide()
+    }
+
     sender.state = isHoverPickEnabled ? .on : .off
   }
 
