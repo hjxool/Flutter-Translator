@@ -101,6 +101,8 @@ class FloatingTranslateWindowManager: NSObject {
 
     // 展示浮窗并置于顶层
     targetPanel.orderFrontRegardless()
+    // 将窗口标记为 Key Window 以便按键交互
+    targetPanel.makeKey()
 
     // 注册浮窗处于激活展示状态时的外部点击与 Esc 快速关闭监听
     registerActiveDismissMonitors()
@@ -188,9 +190,13 @@ class FloatingTranslateWindowManager: NSObject {
     // first(where: ...)：遍历所有屏幕，寻找并返回第一个“包含了当前鼠标坐标”的屏幕对象
     // NSScreen.main：若因边界浮点数误差等特殊情况没匹配上，回退到当前具有输入焦点的屏幕（main）
     // NSScreen.screens[0]：若连 main 都不存在，则取屏幕列表中的第一个屏幕作为终极保障
-    let screen =
-      NSScreen.screens.first(where: { NSPointInRect(point, $0.frame) }) ?? NSScreen.main
-      ?? NSScreen.screens.first
+    guard
+      let screen =
+        NSScreen.screens.first(where: { NSPointInRect(point, $0.frame) }) ?? NSScreen.main
+        ?? NSScreen.screens.first
+    else {
+      return NSRect(x: point.x, y: point.y, width: width, height: height)
+    }
     let visibleFrame = screen.visibleFrame
 
     // 默认展示在鼠标光标右下方偏移 10pt

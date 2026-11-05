@@ -1,28 +1,162 @@
 import SwiftUI
 
+// 封装 AppKit 原生 NSTextField，支持自动全选、按键删除、聚焦编辑与回车即时提交
+// NSViewRepresentable：继承View协议
+struct FloatingQueryTextField: NSViewRepresentable {
+  @Binding var text: String
+  var placeholder: String = "输入单词..."
+  var onSubmit: () -> Void
+  var onCancel: () -> Void
+  // 挂载视图时调用
+  func makeCoordinator() -> Coordinator {
+    Coordinator(self)
+  }
+  // 创建渲染视图时调用
+  func makeNSView(context: Context) -> NSTextField {
+    let textField = NSTextField()
+    textField.isBordered = false  // 去除默认边框
+    textField.drawsBackground = false  // 背景透明
+    textField.focusRingType = .none  // 禁用获得焦点时的默认光晕
+    textField.font = .systemFont(ofSize: 13, weight: .semibold)
+    textField.textColor = .labelColor  // 使用系统颜色
+    textField.placeholderString = placeholder
+    textField.cell?.isScrollable = true  // 超出宽度时滚动
+    textField.cell?.wraps = false  // 禁止自动换行
+    textField.maximumNumberOfLines = 1  // 最大行数
+    // 抗压缩优先级：允许被压缩 防止按钮挤出屏幕
+    textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    // 抗拉伸优先级
+    textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    // 将自定义类设为代理，捕获文本变动、回车及 Esc 按键事件
+    textField.delegate = context.coordinator
+    // 把 SwiftUI 传入的初始绑定字符串赋值给 AppKit 输入框
+    textField.stringValue = text
+
+    // 延迟到主线程下一个 RunLoop，待宿主窗口建立连接后立即获得焦点并全选文本
+    DispatchQueue.main.async {
+      // textField.window：获取窗口对象
+      if let window = textField.window {
+        // 把焦点给textField
+        window.makeFirstResponder(textField)
+        // textField全选
+        textField.selectText(nil)
+      }
+    }
+    return textField
+  }
+  // 状态数据如@Binding变化视图重新渲染时调用
+  func updateNSView(_ nsView: NSTextField, context: Context) {
+    // SwiftUI -> AppKit：外部状态变了(清空输入框、外部重新划词)
+    // 防止死循环 仅外层传入text与当前内容不一致时才同步
+    if nsView.stringValue != text {
+      nsView.stringValue = text
+    }
+  }
+  // class声明在内部实现命名空间隔离
+  class Coordinator: NSObject, NSTextFieldDelegate {
+    // 保存外部FloatingQueryTextField结构体的引用 当监听到appkit事件时 通过parent.text修改SwiftUI绑定的状态 以及调用外部闭包
+    var parent: FloatingQueryTextField
+    init(_ parent: FloatingQueryTextField) {
+      self.parent = parent
+    }
+    // 输入框编辑时触发
+    func controlTextDidChange(_ obj: Notification) {
+      // AppKit -> SwiftUI：输入框修改
+      // obj.object：发送该通知的源对象 当前是输入框
+      if let tf = obj.object as? NSTextField {
+        // @Binding是SwiftUI的响应式机制 而NSTextField是AppKit原生控件 因此需要NSTextFieldDelegate的回调函数捕获事件手动赋值 才能将实时输入传递给SwiftUI响应式
+        parent.text = tf.stringValue
+      }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector)
+      -> Bool
+    {
+      // #selector(...) ：方法签名 而非运行时的值或变量
+      // #selector(NSResponder.insertNewline(_:))：enter键
+      // NSResponder：该方法定义在哪个类中
+      // insertNewline：方法名 :号表示有一个入参 _表示忽略该入参
+      if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+        parent.onSubmit()
+        return true
+      } else if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+        // #selector(NSResponder.insertNewline(_:))：esc键
+        parent.onCancel()
+        return true
+      }
+      return false
+    }
+  }
+}
+
 /// FloatingTranslateView：跟随鼠标光标弹出的划词快速翻译悬浮面板视图
 struct FloatingTranslateView: View {
   let keyword: String
   @Binding var isPinned: Bool
   var onClose: () -> Void
 
+  @State private var queryText: String
   @State private var isSearching: Bool = true
   @State private var matchedWord: WordItem? = nil
   @State private var searchResults: [WordItem] = []
   @State private var copyTooltip: String = "复制"
+  @State private var debounceTask: Task<Void, Never>? = nil
+
+  init(keyword: String, isPinned: Binding<Bool>, onClose: @escaping () -> Void) {
+    self.keyword = keyword
+    self._isPinned = isPinned
+    self.onClose = onClose
+    // 因为顶部输入框queryText支持即时编辑，且它的初始内容要等于传入的 keyword 因此需要手动实现init
+    // ⚠️ 虽然没声明过_queryText 但只要是@开头的属性包装器 swift都会生成_xxx、$xxx同胞变量
+    // 因为queryText是由@State修饰的，在init阶段变量尚未初始化，无法直接给self.queryText赋值；所以需要访问编译器生成的底层存储属性_queryText，直接构建State容器并注入初始值keyword
+    self._queryText = State(initialValue: keyword)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      // 1. 顶部操作工具栏：包含标题、钉住按钮、复制按钮、关闭按钮
+      // 1. 顶部操作工具栏：包含实时回显/编辑查询词输入框、钉住按钮、复制按钮、关闭按钮
       HStack(spacing: 8) {
-        HStack(spacing: 5) {
+        // 实时回显与可编辑查词输入框（替代原先固定的“划词翻译”标题）
+        HStack(spacing: 6) {
           Image(systemName: "character.book.closed.fill")
-            .font(.system(size: 13))
+            .font(.system(size: 12))
             .foregroundStyle(Color.accentColor)
-          Text("划词翻译")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.primary)
+
+          FloatingQueryTextField(
+            text: $queryText,
+            placeholder: "输入单词...",
+            onSubmit: {
+              triggerSearchImmediately()
+            },
+            onCancel: {
+              onClose()
+            }
+          )
+          .frame(height: 18)
+
+          if !queryText.isEmpty {
+            Button(action: {
+              queryText = ""
+              handleQueryChange("")
+            }) {
+              Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            // .help：同html标签上的title属性
+            .help("清空")
+          }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(Color.primary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        // overlay：当前视图上方覆盖一层视图
+        .overlay(
+          RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
+        )
 
         Spacer()
 
@@ -72,7 +206,7 @@ struct FloatingTranslateView: View {
             HStack(spacing: 8) {
               ProgressView()
                 .controlSize(.small)
-              Text("正在翻译 “\(keyword)”...")
+              Text("正在翻译 “\(queryText)”...")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
             }
@@ -81,11 +215,22 @@ struct FloatingTranslateView: View {
           } else if let word = matchedWord {
             // 复用现有的原生单词详情组件
             WordDetailContentView(item: word)
+          } else if queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            VStack(spacing: 8) {
+              Image(systemName: "pencil.line")
+                .font(.system(size: 24))
+                .foregroundStyle(.tertiary)
+              Text("输入单词进行查询")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.vertical, 32)
           } else {
             // 未匹配到字典词条（例如划选了长句、短语或未收录内容）
             VStack(alignment: .leading, spacing: 10) {
               HStack(alignment: .top) {
-                Text(keyword)
+                Text(queryText)
                   .font(.system(size: 16, weight: .semibold))
                   .lineLimit(4)
 
@@ -93,7 +238,7 @@ struct FloatingTranslateView: View {
 
                 // 提供基础朗读功能
                 Button(action: {
-                  SpeechManager.shared.speak(keyword)
+                  SpeechManager.shared.speak(queryText)
                 }) {
                   Image(systemName: "speaker.wave.2")
                     .font(.system(size: 13))
@@ -129,7 +274,7 @@ struct FloatingTranslateView: View {
           // 同步搜索词到 Flutter 主窗口并唤起
           let wordToSelect = matchedWord?.word ?? ""
           FlutterBridge.shared.syncSearch(
-            keyword: keyword,
+            keyword: queryText,
             selectedWord: wordToSelect
           )
           (NSApp.delegate as? AppDelegate)?.showMainWindow()
@@ -155,7 +300,18 @@ struct FloatingTranslateView: View {
     .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 5)
     .task {
       // .task 触发时机：当前视图即将挂载到界面上时 且与视图生命周期绑定
-      await performSearch(keyword)
+      await performSearch(queryText)
+    }
+    // onChange：监听独立数据源
+    // 挂在VStack上 是因为对整个页面的全局业务状态监听 因此挂载在根容器上
+    .onChange(of: queryText) { _, newQuery in
+      // 监听输入框变化 触发防抖延迟搜索
+      handleQueryChange(newQuery)
+    }
+    .onChange(of: keyword) { _, newKeyword in
+      // 监听外部重新划词 如果浮窗处于打开状态，用户在其他软件中划选了另一个新词，外部传入的keyword发生变化 同步更新queryText 并立即发起查词
+      queryText = newKeyword
+      triggerSearchImmediately(for: newKeyword)
     }
   }
 
@@ -167,7 +323,42 @@ struct FloatingTranslateView: View {
       let fullText = "\(word.word)\n\(word.displayTranslation)"
       pasteboard.setString(fullText, forType: .string)
     } else {
-      pasteboard.setString(keyword, forType: .string)
+      pasteboard.setString(queryText, forType: .string)
+    }
+  }
+
+  // 输入变化时的防抖查询
+  private func handleQueryChange(_ newQuery: String) {
+    debounceTask?.cancel()
+    let cleanQuery = newQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !cleanQuery.isEmpty else {
+      matchedWord = nil
+      searchResults = []
+      isSearching = false
+      return
+    }
+    isSearching = true
+    debounceTask = Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      guard !Task.isCancelled else { return }
+      await performSearch(cleanQuery)
+    }
+  }
+
+  // 回车或重置时立即触发查询
+  private func triggerSearchImmediately(for text: String? = nil) {
+    debounceTask?.cancel()
+    let textToSearch = text ?? queryText
+    let cleanQuery = textToSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !cleanQuery.isEmpty else {
+      matchedWord = nil
+      searchResults = []
+      isSearching = false
+      return
+    }
+    isSearching = true
+    debounceTask = Task {
+      await performSearch(cleanQuery)
     }
   }
 
@@ -176,7 +367,11 @@ struct FloatingTranslateView: View {
     let cleanQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !cleanQuery.isEmpty else {
       // 在主线程更新UI状态 否则可能因多线程竞争或后台线程更新UI导致不生效
-      await MainActor.run { isSearching = false }
+      await MainActor.run {
+        self.matchedWord = nil
+        self.searchResults = []
+        self.isSearching = false
+      }
       return
     }
     // URLComponents 不发请求 只用来解析和拼接 URL
@@ -188,7 +383,9 @@ struct FloatingTranslateView: View {
     components.queryItems = [URLQueryItem(name: "keyword", value: cleanQuery)]
 
     guard let url = components.url else {
-      await MainActor.run { isSearching = false }
+      await MainActor.run {
+        self.isSearching = false
+      }
       return
     }
 
@@ -211,6 +408,8 @@ struct FloatingTranslateView: View {
       }
     } catch {
       await MainActor.run {
+        self.searchResults = []
+        self.matchedWord = nil
         self.isSearching = false
       }
     }
