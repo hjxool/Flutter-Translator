@@ -37,6 +37,11 @@ class Request {
             },
             // 处理网络请求异常 200–299 以外的响应会进入onError
             onError: (error, handler) {
+              // 用户主动取消请求（如快速切换单词）不弹错误提示
+              if (error.type == DioExceptionType.cancel) {
+                return handler.next(error);
+              }
+
               String errorMsg = '网络好像有点问题，请检查网络设置';
               if (error.type == DioExceptionType.connectionTimeout ||
                   error.type == DioExceptionType.receiveTimeout) {
@@ -90,6 +95,26 @@ class Request {
       data: data,
       queryParameters: queryParameters,
       options: options,
+      cancelToken: cancelToken,
+    );
+    return res.data;
+  }
+
+  // 流式请求，用于 SSE 打字机流式输出
+  static Future<ResponseBody?> getStream(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    CancelToken? cancelToken,
+  }) async {
+    // ResponseBody：原始HTTP响应 包括原始字节流、内容长度、响应头、HTTP状态码
+    final res = await _dio.get<ResponseBody>(
+      path,
+      queryParameters: queryParameters,
+      options: Options(
+        // ResponseType.stream下Dio不解析响应内容 res.data一定是ResponseBody
+        responseType: ResponseType.stream,
+        receiveTimeout: const Duration(seconds: 60),
+      ),
       cancelToken: cancelToken,
     );
     return res.data;

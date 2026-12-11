@@ -471,10 +471,257 @@ class _HomePageState extends ConsumerState<HomePage> {
                       .toList(),
                 ),
               ],
+              // AI 助记展示栏
+              const SizedBox(height: 20),
+              _buildAiMnemonicSection(colorScheme),
             ],
           );
         },
       ),
+    );
+  }
+
+  // AI 助记卡片与流式展示
+  Widget _buildAiMnemonicSection(ColorScheme colorScheme) {
+    final mnemonicState = ref.watch(mnemonicProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 标题栏：包含 AI 图标、名称、流式状态指示器与刷新重试按钮
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: colorScheme.outlineVariant, width: 1),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 15,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'AI 助记',
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (mnemonicState.isStreaming)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 8,
+                            height: 8,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '生成中...',
+                            style: TextStyle(
+                              color: colorScheme.primary,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              Row(
+                children: [
+                  if (mnemonicState.content.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded, size: 14),
+                      tooltip: '复制助记',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        Clipboard.setData(
+                          ClipboardData(text: mnemonicState.content),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('已复制助记内容到剪贴板'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                    ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      size: 15,
+                      color: mnemonicState.isStreaming
+                          ? colorScheme.outline
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    tooltip: '不满意？重新生成',
+                    visualDensity: VisualDensity.compact,
+                    // 正在生成时按钮禁用
+                    onPressed: mnemonicState.isStreaming
+                        ? null
+                        : () => ref.read(mnemonicProvider.notifier).refresh(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // 内容展示区
+        if (mnemonicState.isLoading && mnemonicState.content.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              // surfaceContainerHighest：最高层级表面色
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                // outlineVariant：轮廓变体色
+                color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'DeepSeek 正在思考并生成助记方案...',
+                  style: TextStyle(color: colorScheme.outline, fontSize: 12),
+                ),
+              ],
+            ),
+          )
+        else if (mnemonicState.error != null && mnemonicState.content.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colorScheme.errorContainer.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: colorScheme.error.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, size: 16, color: colorScheme.error),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    mnemonicState.error!,
+                    style: TextStyle(color: colorScheme.error, fontSize: 12),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      ref.read(mnemonicProvider.notifier).refresh(),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text('重试', style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
+          )
+        else if (mnemonicState.content.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.25,
+              ),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+            ),
+            child: SelectableText.rich(
+              TextSpan(
+                children: [
+                  ..._buildMnemonicSpans(
+                    mnemonicState.content.replaceAll('**', ''),
+                    colorScheme,
+                  ),
+                  if (mnemonicState.isStreaming)
+                    TextSpan(
+                      text: ' ▌',
+                      style: TextStyle(
+                        color: colorScheme.primary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        else
+          InkWell(
+            onTap: () => ref.read(mnemonicProvider.notifier).refresh(),
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.2,
+                ),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 14,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '点击生成当前单词的 AI 助记',
+                    style: TextStyle(color: colorScheme.primary, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -494,6 +741,63 @@ class _HomePageState extends ConsumerState<HomePage> {
         ),
       ],
     );
+  }
+
+  // 解析 [标题]：内容，将标题部分以加粗及主色调突出显示
+  List<TextSpan> _buildMnemonicSpans(String text, ColorScheme colorScheme) {
+    final spans = <TextSpan>[];
+    final regex = RegExp(r'(\[[^\]]+\][：:])');
+    // 记录上一次处理位置
+    int lastIndex = 0;
+
+    for (final match in regex.allMatches(text)) {
+      // match.start：在原文中的起始位置
+      // match.end：结束位置
+      if (match.start > lastIndex) {
+        // 如果标题的起点lastIndex后面，说明两者之间有一段"普通文字"
+        spans.add(
+          TextSpan(
+            text: text.substring(lastIndex, match.start),
+            style: TextStyle(
+              color: colorScheme.onSurface,
+              fontSize: 13,
+              // ⚠️ TextStyle中height并不是“行高有多少像素” 而是行高相对于fontSize的倍数
+              height: 1.6,
+            ),
+          ),
+        );
+      }
+      // 把标题本身加入列表（使用醒目样式）
+      spans.add(
+        TextSpan(
+          // group(0)：整个匹配到的文字，例如 "[联想记忆]："
+          text: match.group(0),
+          style: TextStyle(
+            color: colorScheme.primary,
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            height: 1.6,
+          ),
+        ),
+      );
+      // 把lastIndex移到这个标题的末尾，下一轮从这里继续
+      lastIndex = match.end;
+    }
+
+    if (lastIndex < text.length) {
+      spans.add(
+        TextSpan(
+          text: text.substring(lastIndex),
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontSize: 13,
+            height: 1.6,
+          ),
+        ),
+      );
+    }
+
+    return spans;
   }
 
   // 词典分类标题

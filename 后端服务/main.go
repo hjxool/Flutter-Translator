@@ -15,10 +15,11 @@ func main() {
 	logger.Init()
 	// 初始化数据库 (SQLite) 与 Meilisearch 客户端连接
 	common.InitDB()
-	// 分层初始化：Repository -> Service -> Handler
+	// 分层初始化：Repository -> AI Service -> Service -> Handler
 	wordRepo := words.NewWordRepo(common.DB)
 	searchRepo := words.NewSearchRepo(common.MeiliClient)
-	wordService := words.NewWordService(wordRepo, searchRepo)
+	aiService := words.NewDeepSeekService()
+	wordService := words.NewWordService(wordRepo, searchRepo, aiService)
 	wordHandler := words.NewWordHandler(wordService)
 
 	router := gin.Default()
@@ -35,8 +36,10 @@ func main() {
 	// 业务路由组
 	api := router.Group("/api")
 	{
-		api.GET("/search", wordHandler.SearchHandler)     // 联想纠错搜索
-		api.GET("/word/:word", wordHandler.DetailHandler) // 单词完整详情
+		api.GET("/search", wordHandler.SearchHandler)                 // 联想纠错搜索
+		api.GET("/word/:word", wordHandler.DetailHandler)             // 单词完整详情
+		api.GET("/word/:word/mnemonic", wordHandler.MnemonicDetailHandler) // 已存助记信息
+		api.GET("/word/:word/mnemonic/stream", wordHandler.StreamMnemonicHandler) // AI 助记流式生成/读取
 	}
 
 	logger.Info("词典后端服务运行在 8080 端口...")

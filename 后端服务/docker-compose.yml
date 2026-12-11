@@ -20,6 +20,8 @@ services:
     build:
       context: . # 表示当前目录作为构建镜像的上下文
       dockerfile: Dockerfile.dev
+    env_file:
+      - .env
     volumes:
       - .:/app
     ports:

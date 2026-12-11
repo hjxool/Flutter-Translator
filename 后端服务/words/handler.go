@@ -1,6 +1,7 @@
 package words
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -51,4 +52,59 @@ func (h *WordHandler) DetailHandler(c *gin.Context) {
 		return
 	}
 	common.SuccessResponse(c, detail)
+}
+
+// 获取已存储的助记（普通 JSON 接口）
+func (h *WordHandler) MnemonicDetailHandler(c *gin.Context) {
+	word := strings.TrimSpace(c.Param("word"))
+	if word == "" {
+		common.ErrorResponse(c, http.StatusBadRequest, "查询单词不能为空")
+		return
+	}
+	item, err := h.service.GetWordMnemonic(c.Request.Context(), word)
+	if err != nil {
+		common.ErrorResponse(c, http.StatusNotFound, "未找到该单词的助记内容")
+		return
+	}
+	common.SuccessResponse(c, item)
+}
+
+// 流式推送 AI 助记（SSE 接口）
+func (h *WordHandler) StreamMnemonicHandler(c *gin.Context) {
+	word := strings.TrimSpace(c.Param("word"))
+	if word == "" {
+		common.ErrorResponse(c, http.StatusBadRequest, "查询单词不能为空")
+		return
+	}
+	force := c.DefaultQuery("force", "false") == "true"
+
+	// 设置 SSE 响应头
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	sendSSE := func(eventType, payload string) error {
+		msg, _ := json.Marshal(map[string]string{
+			"event": eventType,
+			"data":  payload,
+		})
+		_, err := c.Writer.Write([]byte("data: " + string(msg) + "\n\n"))
+		if err != nil {
+			return err
+		}
+		c.Writer.Flush()
+		return nil
+	}
+
+	err := h.service.StreamMnemonic(c.Request.Context(), word, force, func(chunk string) error {
+		return sendSSE("delta", chunk)
+	})
+
+	if err != nil {
+		_ = sendSSE("error", err.Error())
+		return
+	}
+
+	_ = sendSSE("done", "")
 }
