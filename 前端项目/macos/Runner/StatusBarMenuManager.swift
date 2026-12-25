@@ -5,7 +5,7 @@ import SwiftUI
 /// 实现功能：
 /// 1. 左键点击状态栏图标：展开/收起以 SwiftUI 填充的 PopoverView 查词浮窗
 /// 2. 右键点击状态栏图标：弹出原生系统菜单（不影响左键点击弹出查词浮窗）
-/// 3. 功能开关项（划词取词、鼠标悬停取词、快捷键截图翻译）以“勾选/取消勾选”状态呈现，并持久化到 UserDefaults
+/// 3. 功能开关项（划词取词、鼠标悬停取词）以“勾选/取消勾选”状态呈现，并持久化到 UserDefaults
 /// 4. 分隔线隔开各业务开关
 /// 5. 底部放置“退出应用”选项（带 Cmd+Q 提示），彻底退出整个应用进程
 // 继承 NSObject 说明使用的是 macOS 传统的 AppKit 框架（命令式 UI）
@@ -31,7 +31,6 @@ class StatusBarMenuManager: NSObject {
     // 这种写法主要用于统一管理常量
     static let enableSelectionPick = "enable_selection_pick"
     static let enableHoverPick = "enable_hover_pick"
-    static let enableOcr = "enable_ocr"
   }
 
   // 菜单项标签定义
@@ -42,7 +41,14 @@ class StatusBarMenuManager: NSObject {
     // 标准枚举 可以当类型传递
     case selectionPick = 1
     case hoverPick = 2
-    case ocr = 3
+  }
+
+  // 菜单项右侧显示的操作方式提示（纯展示，不绑定任何按键）
+  // ⌘ Command  ⌥ Option  ⌃ Control  ⇧ Shift
+  private enum MenuHint {
+    static let selectionPick = "鼠标拖选"
+    static let hoverPick = "轻按 ⌥"
+    static let quit = "⌘Q"
   }
 
   // 功能开关状态（绑定系统 UserDefaults，支持与 Flutter 共享）
@@ -59,11 +65,6 @@ class StatusBarMenuManager: NSObject {
     get { UserDefaults.standard.object(forKey: PrefKeys.enableHoverPick) as? Bool ?? false }
     // set 简写
     set { UserDefaults.standard.set(newValue, forKey: PrefKeys.enableHoverPick) }
-  }
-
-  var isOcrEnabled: Bool {
-    get { UserDefaults.standard.object(forKey: PrefKeys.enableOcr) as? Bool ?? true }
-    set { UserDefaults.standard.set(newValue, forKey: PrefKeys.enableOcr) }
   }
 
   // 单例模式 隐藏起构造函数 由前面StatusBarMenuManager()调用
@@ -203,28 +204,62 @@ class StatusBarMenuManager: NSObject {
     hoverItem.state = isHoverPickEnabled ? .on : .off
     contextMenu.addItem(hoverItem)
 
-    // 3. 快捷键截图翻译
-    let ocrItem = NSMenuItem(
-      title: "快捷键截图翻译",
-      action: #selector(toggleOcr(_:)),
-      keyEquivalent: ""
-    )
-    ocrItem.target = self
-    ocrItem.tag = MenuTag.ocr.rawValue
-    ocrItem.state = isOcrEnabled ? .on : .off
-    contextMenu.addItem(ocrItem)
-
-    // 4. 分隔线：明确隔离功能开关与退出按钮
+    // 3. 分隔线：明确隔离功能开关与退出按钮
     contextMenu.addItem(NSMenuItem.separator())
 
-    // 5. 退出当前应用（带 Command + Q 快捷键）
+    // 4. 退出当前应用
+    // keyEquivalent 留空：⌘Q 改由 applyHints 统一绘制，避免系统原生快捷键列与自绘提示列左右对不齐
+    // （状态栏应用没有前台窗口，原生 ⌘Q 只在菜单展开时才生效，去掉几乎无影响）
     let quitItem = NSMenuItem(
       title: "退出 Flutter Translator",
       action: #selector(quitApp),
-      keyEquivalent: "q"
+      keyEquivalent: ""
     )
     quitItem.target = self
     contextMenu.addItem(quitItem)
+
+    // 5. 给每一项在最右侧绘制操作方式提示
+    applyHints([
+      (selectionItem, MenuHint.selectionPick),
+      (hoverItem, MenuHint.hoverPick),
+      (quitItem, MenuHint.quit),
+    ])
+  }
+
+  /// 用 attributedTitle 在菜单项最右侧绘制灰色提示文字
+  /// 为什么不用 keyEquivalent：
+  ///   1. 划词（拖选）、悬停（单独轻按 ⌥）都不是“字符键 + 修饰键”组合，keyEquivalent 表达不了
+  ///   2. keyEquivalent 在菜单打开时会真的触发 action，而这里的 action 是“开关”，语义会错位
+  /// 原理：标题 + \t + 提示，配一个右对齐的制表位；所有项共用同一个制表位位置，提示文字就能右边缘对齐
+  private func applyHints(_ pairs: [(item: NSMenuItem, hint: String)]) {
+    let font = NSFont.menuFont(ofSize: 0)  // 0 = 系统默认菜单字号
+    let measure: (String) -> CGFloat = { ($0 as NSString).size(withAttributes: [.font: font]).width }
+
+    // 制表位位置 = 最长标题宽度 + 间距 + 最长提示宽度（提示右对齐到这个位置）
+    let maxTitle = pairs.map { measure($0.item.title) }.max() ?? 0
+    let maxHint = pairs.map { measure($0.hint) }.max() ?? 0
+    let tabLocation = ceil(maxTitle + 32 + maxHint)
+
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.tabStops = [NSTextTab(textAlignment: .right, location: tabLocation)]
+
+    for (item, hint) in pairs {
+      // 标题部分不设颜色：高亮（鼠标悬停）时系统会自动把它变成白色
+      let text = NSMutableAttributedString(
+        string: item.title + "\t",
+        attributes: [.font: font, .paragraphStyle: paragraph]
+      )
+      text.append(
+        NSAttributedString(
+          string: hint,
+          attributes: [
+            .font: font,
+            .paragraphStyle: paragraph,
+            .foregroundColor: NSColor.secondaryLabelColor,
+          ]
+        ))
+      item.attributedTitle = text  // 设置后菜单优先显示 attributedTitle，title 仍保留用于无障碍读屏
+    }
   }
 
   private func showContextMenu(for button: NSStatusBarButton) {
@@ -249,7 +284,6 @@ class StatusBarMenuManager: NSObject {
   private func refreshMenuCheckmarks() {
     syncCheckmark(of: .selectionPick, to: isSelectionPickEnabled)
     syncCheckmark(of: .hoverPick, to: isHoverPickEnabled)
-    syncCheckmark(of: .ocr, to: isOcrEnabled)
   }
 
   /// 按标签找到菜单项并刷新其勾选状态
@@ -286,11 +320,6 @@ class StatusBarMenuManager: NSObject {
     }
 
     sender.state = isHoverPickEnabled ? .on : .off
-  }
-
-  @objc private func toggleOcr(_ sender: NSMenuItem) {
-    isOcrEnabled.toggle()
-    sender.state = isOcrEnabled ? .on : .off
   }
 
   @objc private func quitApp() {
