@@ -35,6 +35,8 @@
 		26A000243061245100490A77 /* ScreenCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000233061244000490A77 /* ScreenCaptureService.swift */; };
 		26A000263061245100490A77 /* TextRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000253061244000490A77 /* TextRecognitionService.swift */; };
 		26A000283061245100490A77 /* HoverPickTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000273061244000490A77 /* HoverPickTrigger.swift */; };
+		26A000303061245100490A77 /* MnemonicService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000293061244000490A77 /* MnemonicService.swift */; };
+		26A000323061245100490A77 /* MnemonicSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A000313061244000490A77 /* MnemonicSectionView.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -90,6 +92,8 @@
 		26A000233061244000490A77 /* ScreenCaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureService.swift; sourceTree = "<group>"; };
 		26A000253061244000490A77 /* TextRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextRecognitionService.swift; sourceTree = "<group>"; };
 		26A000273061244000490A77 /* HoverPickTrigger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverPickTrigger.swift; sourceTree = "<group>"; };
+		26A000293061244000490A77 /* MnemonicService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemonicService.swift; sourceTree = "<group>"; };
+		26A000313061244000490A77 /* MnemonicSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemonicSectionView.swift; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -212,6 +216,8 @@
 				26A000013061244000490A77 /* SpeechManager.swift */,
 				26A000033061244000490A77 /* WordItem.swift */,
 				26A000053061244000490A77 /* WordDetailContentView.swift */,
+				26A000293061244000490A77 /* MnemonicService.swift */,
+				26A000313061244000490A77 /* MnemonicSectionView.swift */,
 				26A000073061244000490A77 /* FlutterBridge.swift */,
 				26A000093061244000490A77 /* StatusBarMenuManager.swift */,
 				26A000113061244000490A77 /* TextSelectionHelper.swift */,
@@ -424,6 +430,8 @@
 				26A000243061245100490A77 /* ScreenCaptureService.swift in Sources */,
 				26A000263061245100490A77 /* TextRecognitionService.swift in Sources */,
 				26A000283061245100490A77 /* HoverPickTrigger.swift in Sources */,
+				26A000303061245100490A77 /* MnemonicService.swift in Sources */,
+				26A000323061245100490A77 /* MnemonicSectionView.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -195,9 +195,10 @@ struct PopoverView: View {
         )
       }
       .onPreferenceChange(ContentHeightPreferenceKey.self) { newHeight in
-        if abs(dynamicContentHeight - newHeight) > 1 {
-          // 取更大值 更新动态高度变量
-          dynamicContentHeight = newHeight
+        let clampedHeight = min(max(newHeight, 40), maxScrollHeight)
+        if abs(dynamicContentHeight - clampedHeight) > 1 {
+          // 取限幅后的高度，避免超出滚动上限后仍频繁触发高度更新
+          dynamicContentHeight = clampedHeight
         }
       }
       // 核心自适应逻辑：内容高度较小时刚好包裹内容，超出 maxScrollHeight 时固定高度并开启滚动
@@ -246,7 +247,7 @@ struct PopoverView: View {
     .padding(14)
     // 宽度固定为 320，不再硬编码 height: 400，实现窗口完全自适应内容
     .frame(width: 320)
-    .animation(.easeInOut(duration: 0.2), value: dynamicContentHeight)
+    .animation(selectedWord == nil ? .easeInOut(duration: 0.2) : nil, value: dynamicContentHeight)
     .animation(.easeInOut(duration: 0.2), value: selectedWord?.id)
     .background(.ultraThinMaterial)  // macOS 原生的超薄毛玻璃（实时模糊穿透桌面背景）
   }

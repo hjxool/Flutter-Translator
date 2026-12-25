@@ -1,5 +1,24 @@
 import SwiftUI
 
+// 测"中间滚动区内容"的高度
+// PreferenceKey协议：SwiftUI中子视图把数据传递给父视图的机制 和@binding父传子正好相反
+private struct FloatingScrollHeightPreferenceKey: PreferenceKey {
+  // defaultValue：协议要求的默认值 子视图未上报时父视图拿到的就是0
+  static var defaultValue: CGFloat = 0
+  // reduce：协议要求的合并规则 多个子视图上报SwiftUI会逐个调用reduce将其合并
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+// 测"整个浮窗"的总高度
+// 分两个PreferenceKey是为了结果互不干扰 同一个PreferenceKey会被reduce合并
+private struct FloatingTotalHeightPreferenceKey: PreferenceKey {
+  static var defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+
 // 封装 AppKit 原生 NSTextField，支持自动全选、按键删除、聚焦编辑与回车即时提交
 // NSViewRepresentable：继承View协议
 struct FloatingQueryTextField: NSViewRepresentable {
@@ -94,6 +113,8 @@ struct FloatingTranslateView: View {
   let keyword: String
   @Binding var isPinned: Bool
   var onClose: () -> Void
+  // 浮窗总高度变化时调用
+  var onHeightChange: ((CGFloat) -> Void)? = nil
 
   @State private var queryText: String
   @State private var isSearching: Bool = true
@@ -101,11 +122,26 @@ struct FloatingTranslateView: View {
   @State private var searchResults: [WordItem] = []
   @State private var copyTooltip: String = "复制"
   @State private var debounceTask: Task<Void, Never>? = nil
+  // 中间滚动区当前应显示的高度
+  @State private var dynamicScrollHeight: CGFloat = 100
+  // 滚动区的最小高度 防止浮窗缩成一条线
+  private let minScrollHeight: CGFloat = 70
+  // 滚动区的最大高度
+  private let maxScrollHeight: CGFloat = 340
 
-  init(keyword: String, isPinned: Binding<Bool>, onClose: @escaping () -> Void) {
+  init(
+    keyword: String,  // 划词得到的关键词
+    isPinned: Binding<Bool>,  // 是否固定浮窗
+    // @escaping：允许闭包在当前函数返回后依然存活 直到ARC计数清零被回收
+    onClose: @escaping () -> Void,  // 关闭回调
+    // 可选类型默认是@escaping的
+    onHeightChange: ((CGFloat) -> Void)? = nil
+  ) {
     self.keyword = keyword
     self._isPinned = isPinned
     self.onClose = onClose
+    // 后面拿到高度时调用
+    self.onHeightChange = onHeightChange
     // 因为顶部输入框queryText支持即时编辑，且它的初始内容要等于传入的 keyword 因此需要手动实现init
     // ⚠️ 虽然没声明过_queryText 但只要是@开头的属性包装器 swift都会生成_xxx、$xxx同胞变量
     // 因为queryText是由@State修饰的，在init阶段变量尚未初始化，无法直接给self.queryText赋值；所以需要访问编译器生成的底层存储属性_queryText，直接构建State容器并注入初始值keyword
@@ -257,8 +293,27 @@ struct FloatingTranslateView: View {
           }
         }
         .padding(.horizontal, 2)
+        // 给VStack加一个背景，用来测量VStack的尺寸
+        // 因为背景和视图尺寸完全一致 且不影响布局 适合隐形测量
+        .background(
+          GeometryReader { geo in
+            Color.clear.preference(
+              key: FloatingScrollHeightPreferenceKey.self,
+              value: geo.size.height
+            )
+          }
+        )
       }
-      .frame(maxHeight: 280)
+      // 监听ScrollView滚动区高度
+      // onPreferenceChange：监听子视图通过.preference的上报 接收遵守PreferenceKey协议的元类型(.self)参数
+      // 因为PreferenceKey协议成员都是静态类型 不需要实例
+      .onPreferenceChange(FloatingScrollHeightPreferenceKey.self) { newHeight in
+        let clamped = min(max(newHeight, minScrollHeight), maxScrollHeight)
+        if abs(dynamicScrollHeight - clamped) > 1 {
+          dynamicScrollHeight = clamped
+        }
+      }
+      .frame(height: min(max(dynamicScrollHeight, minScrollHeight), maxScrollHeight))
 
       Divider().padding(.vertical, 2)
 
@@ -291,6 +346,19 @@ struct FloatingTranslateView: View {
     }
     .padding(12)
     .frame(width: 320)
+    // fixedSize：是否应用理想尺寸
+    .fixedSize(horizontal: false, vertical: true)
+    .background(
+      GeometryReader { geo in
+        Color.clear.preference(
+          key: FloatingTotalHeightPreferenceKey.self,
+          value: geo.size.height
+        )
+      }
+    )
+    .onPreferenceChange(FloatingTotalHeightPreferenceKey.self) { totalHeight in
+      onHeightChange?(totalHeight)
+    }
     .background(.ultraThinMaterial)  // macOS 原生毛玻璃背景
     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay(
@@ -301,6 +369,10 @@ struct FloatingTranslateView: View {
     .task {
       // .task 触发时机：当前视图即将挂载到界面上时 且与视图生命周期绑定
       await performSearch(queryText)
+    }
+    // 视图(浮窗)关闭时执行
+    .onDisappear {
+      debounceTask?.cancel()
     }
     // onChange：监听独立数据源
     // 挂在VStack上 是因为对整个页面的全局业务状态监听 因此挂载在根容器上

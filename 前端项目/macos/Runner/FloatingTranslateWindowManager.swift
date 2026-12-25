@@ -48,11 +48,11 @@ class FloatingTranslateWindowManager: NSObject {
   ///   - screenPoint: 触发时的鼠标光标屏幕坐标
   func show(keyword: String, at screenPoint: CGPoint) {
     let panelWidth: CGFloat = 320
-    let panelHeight: CGFloat = 260
+    let initialPanelHeight: CGFloat = 220
 
     if panel == nil {
       let newPanel = FloatingTranslatePanel(
-        contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight),
+        contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: initialPanelHeight),
         // 声明窗口的结构特征与外观能力（如是否有标题栏、边框、能否缩放等）
         // ⚠️ 因为borderless所以必须覆写canBecomeKey 否则无法键盘交互
         // nonactivatingPanel：告诉系统不会抢占当前应用程序的前台激活状态
@@ -89,14 +89,27 @@ class FloatingTranslateWindowManager: NSObject {
       isPinned: bindingIsPinned,
       onClose: { [weak self] in
         self?.hide()
+      },
+      // 捕获列表：放在[]中 声明闭包内部对外部变量的捕获方式
+      // 加上weak防止循环引用导致内存泄漏 并将参数变为可选类型 后续使用时要用a?.b的形式
+      onHeightChange: { [weak self] newHeight in
+        self?.updatePanelHeight(newHeight)
       }
     )
 
     let hostingController = NSHostingController(rootView: view)
+    // sizingOptions：由理想尺寸自动修改窗口尺寸
+    // 设为[]是为了关闭默认行为 统一由updatePanelHeight控制
+    hostingController.sizingOptions = []
+    // 这里将hostingController赋给contentViewController 就是把SwiftUI界面装进targetPanel
     targetPanel.contentViewController = hostingController
 
     // 计算最佳展示坐标（防屏幕边缘溢出）
-    let calculatedRect = calculateFrame(for: screenPoint, width: panelWidth, height: panelHeight)
+    let calculatedRect = calculateFrame(
+      for: screenPoint,
+      width: panelWidth,
+      height: initialPanelHeight
+    )
     targetPanel.setFrame(calculatedRect, display: true)
 
     // 展示浮窗并置于顶层
@@ -114,8 +127,49 @@ class FloatingTranslateWindowManager: NSObject {
     // orderOut：移除窗口 使其不可见 但不会销毁该窗口的内存对象 配合 orderFrontRegardless 使用即可重新显示
     // close() 会尝试触发释放甚至销毁窗口
     panel?.orderOut(nil)
+    // 卸载当前视图控制器，确保 SwiftUI 视图销毁并取消进行中的 SSE 请求与防抖任务
+    panel?.contentViewController = nil
     // 每次隐藏后重置固定状态，下次新划词按常规行为展示
     isPinned = false
+  }
+
+  // 根据内部 SwiftUI 视图实际高度动态调整浮窗高度（锚定顶部向下展开，并防止超出屏幕可见区域）
+  private func updatePanelHeight(_ newHeight: CGFloat) {
+    // panel不为nil 且 窗口可见
+    guard let targetPanel = panel, targetPanel.isVisible else { return }
+    let clampedHeight = min(max(newHeight, 140), 470)
+    // 窗口当前的坐标及尺寸
+    let currentFrame = targetPanel.frame
+    // 避免误差抖动导致不停触发
+    guard abs(currentFrame.height - clampedHeight) > 1 else { return }
+    // macOS坐标原点在左下角 Y轴向上 maxY = origin.y + height 也就是窗口顶部
+    let topY = currentFrame.maxY
+    var newY = topY - clampedHeight
+
+    if let screen = targetPanel.screen
+      ?? NSScreen.screens.first(where: { $0.frame.intersects(currentFrame) })
+      ?? NSScreen.main
+    {
+      // visibleFrame：屏幕可见区域 减去了顶部菜单栏和 Dock
+      let visibleFrame = screen.visibleFrame
+      if newY < visibleFrame.minY + 8 {
+        // 窗口底边低于“可用区域底边 + 8pt 边距” 把窗口往上推，让底边正好距离可用区域底部 8pt
+        newY = visibleFrame.minY + 8
+      }
+      if newY + clampedHeight > visibleFrame.maxY - 8 {
+        // 顶边高于“可用区域顶边 - 8pt” 把窗口往下压
+        newY = visibleFrame.maxY - clampedHeight - 8
+      }
+    }
+
+    let updatedRect = NSRect(
+      x: currentFrame.origin.x,
+      y: newY,  // 修正后的底边 Y
+      width: currentFrame.width,
+      height: clampedHeight  // 限制范围后的新高度
+    )
+    // 应用新的位置和尺寸，display: true 表示立即重绘
+    targetPanel.setFrame(updatedRect, display: true)
   }
 
   /// 响应鼠标点击外部区域事件：未被钉住时自动隐藏
