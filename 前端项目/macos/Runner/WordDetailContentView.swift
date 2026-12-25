@@ -89,6 +89,11 @@ struct WordDetailContentView: View {
             .foregroundStyle(Color.accentColor)
         }
       }
+
+      // 7. AI 助记展示栏（与主界面保持一致：展示详情时自动查询/流式生成）
+      MnemonicSectionView(word: item.word)
+        .id(item.word)
+        .padding(.top, 6)
     }
     .padding(.horizontal, 6)
     .padding(.vertical, 4)
